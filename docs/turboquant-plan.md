@@ -53,6 +53,8 @@ This was hard-learned when patching `ggml.c` (~7700 lines) — multiple failed e
 | File | What was ported |
 |------|----------------|
 | `ggml/src/ggml.c` | Type traits for indices 42-46 (`TURBO3_0`, `TURBO4_0`, `TURBO2_0`, `TQ3_1S`, `TQ4_1S`) + quantize switch cases + op names |
+| `ggml/src/ggml-cuda/set-rows.cu` | Turbo3/4 set_rows kernels (`k_set_rows_turbo3/tail`), launch wrappers, dispatch cases in typed dispatcher |
+| `ggml/src/ggml-cuda/fattn.cu` | Turbo KV cache type dispatch (20 FATTN_VEC_CASES_ALL_D combinations for turbo3/4 + mixed), mixed KV compat check, head_dim validation |
 
 ### Current State
 
