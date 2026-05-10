@@ -23,6 +23,11 @@
 #include <filesystem>
 #include <utility>
 
+// === TURBO DIAGNOSTICS (set to 1 to enable) ===
+#define TURBO_DEBUG_DIAGNOSTICS 1
+static int turbo_debug_counter = 0; // tracks how many tokens we've generated this session
+// ==================================================
+
 // fix problem with std::min and std::max
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -2874,7 +2879,43 @@ private:
                 batch.logits   + i,
             };
 
+            // TURBO DIAG 1: before decode - log input tokens
+#if TURBO_DEBUG_DIAGNOSTICS
+            {
+                std::ostringstream dbg_tokens;
+                for (int32_t t = 0; t < n_tokens && t < 8; t++) {
+                    if (t > 0) dbg_tokens << " ";
+                    dbg_tokens << batch.token[t + i];
+                }
+                if (turbo_debug_counter < 3) {
+                    fprintf(stderr, "[TURBO_DIAG] BEFORE_DECODE #%d: input tokens (%d): %s\n", turbo_debug_counter, (int)n_tokens, dbg_tokens.str().c_str());
+                    turbo_debug_counter++;
+                }
+            }
+#endif
+
             const int ret = llama_decode(ctx, batch_view);
+
+            // TURBO DIAG 2: after decode - check logits sanity (quick scan first 100)
+#if TURBO_DEBUG_DIAGNOSTICS
+            if (n_tokens == 1 && turbo_debug_counter < 3) {
+                const float * logits = llama_get_logits_ith(ctx, 0);
+                if (logits) {
+                    int nan_count = 0, inf_count = 0;
+                    float max_val = -1e38f, min_val = 1e38f;
+                    for (int v = 0; v < 100; v++) {
+                        if (!std::isfinite(logits[v])) { nan_count++; }
+                        else if (logits[v] > max_val) max_val = logits[v];
+                        else if (logits[v] < min_val) min_val = logits[v];
+                    }
+                    turbo_debug_counter++;
+                    fprintf(stderr, "[TURBO_DIAG] AFTER_DECODE #%d: first100 range=[%.2f, %.2f] nans=%d\n",
+                            turbo_debug_counter, min_val, max_val, nan_count);
+                } else {
+                    fprintf(stderr, "[TURBO_DIAG] AFTER_DECODE #%d: logits=NULL\n", turbo_debug_counter);
+                }
+            }
+#endif
 
             metrics.on_decoded(slots);
 
@@ -2973,7 +3014,12 @@ private:
                         // prompt evaluated for embedding
                         send_embedding(slot, batch_view);
                         slot.release();
-                        slot.i_batch = -1;
+                        // TURBO DIAG: increment counter on each generated token
+#if TURBO_DEBUG_DIAGNOSTICS
+                turbo_debug_counter++;
+#endif
+
+                slot.i_batch = -1;
                         continue; // continue loop of slots
                     }
 
@@ -3003,6 +3049,16 @@ private:
                 const int tok_idx = slot.i_batch - i;
 
                 llama_token id = common_sampler_sample(slot.smpl.get(), slot.ctx, tok_idx);
+
+                // TURBO DIAG 3: at sampling - log sampled token for first few generated tokens
+#if TURBO_DEBUG_DIAGNOSTICS
+                if (turbo_debug_counter < 5) {
+                    std::string tok_text = common_token_to_piece(slot.ctx, id);
+                    tok_text.erase(std::remove(tok_text.begin(), tok_text.end(), '\n'), tok_text.end());
+                    turbo_debug_counter++;
+                    fprintf(stderr, "[TURBO_DIAG] SAMPLED #%d: id=%d text=\"%s\"\n", turbo_debug_counter - 1, (int)id, tok_text.c_str());
+                }
+#endif
 
                 slot.i_batch = -1;
 

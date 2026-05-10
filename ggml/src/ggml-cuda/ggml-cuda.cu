@@ -692,17 +692,7 @@ static bool ggml_tq_convert_q8() {
 static void ggml_backend_cuda_buffer_set_tensor(ggml_backend_buffer_t buffer, ggml_tensor * tensor, const void * data, size_t offset, size_t size) {
     ggml_backend_cuda_buffer_context * ctx = (ggml_backend_cuda_buffer_context *) buffer->context;
 
-    // DEBUG: trace TQ type uploads during model load
-    if (tensor->type == GGML_TYPE_TQ4_1S || tensor->type == GGML_TYPE_TQ3_1S) {
-        static int tq_upload_count = 0;
-        tq_upload_count++;
-        GGML_LOG_INFO("TQ upload #%d: type=%s name=%.*s ne=[%" PRId64 ", %" PRId64 "] size=%zu\n",
-            tq_upload_count, ggml_type_name(tensor->type),
-            (int)sizeof(tensor->name), tensor->name,
-            tensor->ne[0], tensor->ne[1], size);
-    }
-
-    ggml_cuda_set_device(ctx->device);
+        ggml_cuda_set_device(ctx->device);
     // TQ4_1S → q8_0 load-time conversion (opt-in: GGML_TQ_CONVERT_Q8=1)
     if (ggml_tq_convert_q8() && tensor->type == GGML_TYPE_TQ4_1S && offset == 0 && size == ggml_nbytes(tensor)) {
         const int64_t n_elements = ggml_nelements(tensor);
@@ -846,16 +836,6 @@ static size_t ggml_backend_cuda_buffer_type_get_alignment(ggml_backend_buffer_ty
 }
 
 static size_t ggml_backend_cuda_buffer_type_get_alloc_size(ggml_backend_buffer_type_t buft, const ggml_tensor * tensor) {
-    // DEBUG: trace TQ type allocations during model load
-    if (tensor->type == GGML_TYPE_TURBO3_0 || tensor->type == GGML_TYPE_TURBO2_0 || tensor->type == GGML_TYPE_TURBO4_0) {
-        static int turbo_alloc_count = 0;
-        turbo_alloc_count++;
-        GGML_LOG_INFO("TURBO alloc #%d: type=%s name=%.*s ne=[%" PRId64 ", %" PRId64 "] nbytes=%zu\n",
-            turbo_alloc_count, ggml_type_name(tensor->type),
-            (int)sizeof(tensor->name), tensor->name,
-            tensor->ne[0], tensor->ne[1], ggml_nbytes(tensor));
-    }
-
     size_t size = ggml_nbytes(tensor);
     int64_t ne0 = tensor->ne[0];
 
