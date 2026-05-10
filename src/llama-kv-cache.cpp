@@ -132,8 +132,15 @@ llama_kv_cache::llama_kv_cache(
     auto ctx_for_buft = [&](ggml_backend_buffer_type_t buft) -> ggml_context * {
         auto it = ctx_map.find(buft);
         if (it == ctx_map.end()) {
+            // Reserve space for KV cache tensor metadata + auxiliary tensors (rotation matrices, scale_inv)
+            // +3 accounts for: turbo_rotation + turbo_rotation_inv + turbo_innerq_scale_inv
+            const uint64_t aux_tensors = 3;
+            const size_t aux_data_size =
+                2 * 128 * 128 * sizeof(float) + INNERQ_MAX_CHANNELS * sizeof(float); // ~129KB
             ggml_init_params params = {
-                /*.mem_size   =*/ size_t(2u*(1 + n_stream)*n_layer_kv*ggml_tensor_overhead()),
+                /*.mem_size   =*/ size_t(2u*(1 + n_stream)*n_layer_kv*ggml_tensor_overhead()
+                                       + aux_tensors*ggml_tensor_overhead()
+                                       + aux_data_size),
                 /*.mem_buffer =*/ NULL,
                 /*.no_alloc   =*/ true,
             };
